@@ -37,7 +37,7 @@ run.bat fixtures\fixture_tab.pdf --gp     # Windows
 ./run.sh fixtures/fixture_tab.pdf --gp    # macOS / Linux
 ```
 
-跑你自己的谱：`python main.py 你的谱.pdf --gp`，产物在 PDF 所在目录。
+跑你自己的谱：`python main.py 你的谱.pdf --gp`，产物在**项目根目录下的 `pdf2gp/` 文件夹**（可 `--out` 指定别的目录）。
 更完整的用法、已验证样例、已知边界见 [`RELEASE.md`](RELEASE.md)。
 
 > **架构变更说明**：v0.1.0 早期用 Node/alphaTab 做 `.gp` 导出，现已**完全改为纯 Python**

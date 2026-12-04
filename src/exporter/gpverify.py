@@ -221,7 +221,7 @@ def parse_gp(gp_path):
     return {"tracks": result_tracks, "masterBars": master_bars, "title": _text(root.find(".//Score"), "Title")}
 
 
-def verify(ir_path, gp_path):
+def verify(ir_path, gp_path, verbose=True):
     with open(ir_path, "r", encoding="utf-8") as f:
         ir = json.load(f)
     ppq = ir.get("ppq", PPQ)
@@ -259,15 +259,16 @@ def verify(ir_path, gp_path):
     matched = total - sum(missing.values())
     accuracy = matched / total if total else 0
 
-    print(f"回读    : title={gp['title']!r} masterBars={len(gp['masterBars'])} tracks={len(gp['tracks'])}")
-    for ti, t in enumerate(gp["tracks"]):
-        print(f"  轨 {ti+1}    : {t['name']} 弦={len(t['tuning'])} 调弦={t['tuning']}")
-    print(f"音符    : {matched}/{total} 命中 ({accuracy*100:.1f}%)，GP 内共 {sum(act_keys.values())} 个音")
-    print(f"差异    : 缺失 {sum(missing.values())} / 多余 {sum(extra.values())}")
-    for k in list(missing)[:5]:
-        print(f"  MISS t{k[0]+1} m{k[1]+1} s{k[2]} f{k[3]}")
-    for k in list(extra)[:5]:
-        print(f"  EXTRA t{k[0]+1} m{k[1]+1} s{k[2]} f{k[3]}")
+    if verbose:
+        print(f"回读    : title={gp['title']!r} masterBars={len(gp['masterBars'])} tracks={len(gp['tracks'])}")
+        for ti, t in enumerate(gp["tracks"]):
+            print(f"  轨 {ti+1}    : {t['name']} 弦={len(t['tuning'])} 调弦={t['tuning']}")
+        print(f"音符    : {matched}/{total} 命中 ({accuracy*100:.1f}%)，GP 内共 {sum(act_keys.values())} 个音")
+        print(f"差异    : 缺失 {sum(missing.values())} / 多余 {sum(extra.values())}")
+        for k in list(missing)[:5]:
+            print(f"  MISS t{k[0]+1} m{k[1]+1} s{k[2]} f{k[3]}")
+        for k in list(extra)[:5]:
+            print(f"  EXTRA t{k[0]+1} m{k[1]+1} s{k[2]} f{k[3]}")
 
     # 报告写到 verify.json
     report = {
@@ -288,7 +289,8 @@ def verify(ir_path, gp_path):
     out_path = gp_path.replace(".gp", ".verify.json")
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
-    print(f"报告    : {out_path}")
+    if verbose:
+        print(f"报告    : {out_path}")
 
     return 0 if not missing and not extra else 1
 
