@@ -9,30 +9,32 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "src"))
+# Windows 控制台默认 GBK，中文输出会乱码。强制 UTF-8（打包成 exe 后尤其重要）。
+if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:  # noqa: BLE001
+        pass
+
+# 兼容两种运行方式：
+# - 源码运行：src/ 在项目根下
+# - PyInstaller 打包：模块在 sys._MEIPASS 根目录（PyInstaller 已把 src 下的包打进 _MEIPASS）
+if getattr(sys, "frozen", False):
+    # 打包后，exporter/extractor 等包已在 _MEIPASS 根，无需再加 src
+    ROOT = Path(sys._MEIPASS)  # noqa: SLF001
+else:
+    ROOT = Path(__file__).resolve().parent
+    sys.path.insert(0, str(ROOT / "src"))
 
 from extractor import extract  # noqa: E402
 from render.tab_text import render_score  # noqa: E402
 from scoreir.schema import SCHEMA  # noqa: E402
 
 SEV_ICON = {"error": "ERR ", "warning": "WARN", "info": "INFO"}
-
-
-def run_node(script: Path, *args: str) -> int:
-    node = shutil.which("node")
-    if node is None:
-        print("找不到 node，请先安装 Node.js 18+ 并 npm install", file=sys.stderr)
-        return 127
-    cmd = [node, str(script), *args]
-    # 管道下 Python 的 stdout 是块缓冲，不 flush 会让子进程输出抢在前面
-    sys.stdout.flush()
-    return subprocess.run(cmd, cwd=str(ROOT)).returncode
 
 
 def main() -> int:
@@ -45,17 +47,14 @@ def main() -> int:
     ap.add_argument("--quiet", action="store_true", help="只输出摘要")
     args = ap.parse_args()
 
-    out_dir = ROOT / args.out
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    if args.emit_schema:
-        p = out_dir / "scoreir.schema.json"
-        p.write_text(json.dumps(SCHEMA, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"schema -> {p}")
-        if not args.pdf:
-            return 0
-
     if not args.pdf:
+        if args.emit_schema:
+            out_dir = Path.cwd() / args.out
+            out_dir.mkdir(parents=True, exist_ok=True)
+            p = out_dir / "scoreir.schema.json"
+            p.write_text(json.dumps(SCHEMA, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"schema -> {p}")
+            return 0
         ap.print_help()
         return 1
 
@@ -63,6 +62,18 @@ def main() -> int:
     if not pdf.exists():
         print(f"找不到文件：{pdf}", file=sys.stderr)
         return 2
+
+    # 输出目录：默认放到 PDF 所在目录（打包后 exe 的 _MEIPASS 是临时目录，不能当输出）
+    if args.out == "out":
+        out_dir = pdf.resolve().parent
+    else:
+        out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.emit_schema:
+        p = out_dir / "scoreir.schema.json"
+        p.write_text(json.dumps(SCHEMA, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"schema -> {p}")
 
     score = extract(pdf)
     data = score.to_dict()
@@ -110,26 +121,45 @@ def main() -> int:
     if not args.gp:
         return 0 if ok else 3
 
-    # ---- 第 6 层：ScoreIR -> .gp ----
+    # ---- 第 6 层：ScoreIR -> .gp（纯 Python，不依赖 Node）----
     gp_path = out_dir / f"{pdf.stem}.gp"
     print("\n--- 导出 Guitar Pro ---")
-    rc = run_node(
-        ROOT / "src" / "exporter" / "ir2gp.mjs",
-        str(ir_path),
-        "-o",
-        str(gp_path),
-        "--report",
-        str(out_dir / f"{pdf.stem}.export.json"),
-        "--alphatex",
-        str(out_dir / f"{pdf.stem}.alphatex"),
+    from exporter.gp7writer import export_gp
+
+    report = {}
+    export_gp(data, str(gp_path), report)
+    report["input"] = str(ir_path)
+    report["output"] = str(gp_path)
+    report["ppq"] = data.get("ppq", 480)
+    (out_dir / f"{pdf.stem}.export.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    if rc != 0:
-        print(f"导出失败（node 退出码 {rc}）", file=sys.stderr)
-        return 4
+    print(f"GP  : {gp_path}  ({report['bytes']} 字节, ZIP={report['isZipContainer']})")
+    print(
+        f"轨/小节/拍/音: {report['tracks']} / {report['measures']} / {report['beats']} / {report['notes']}"
+        f"   识别休止={len(report['detectedRests'])}  补休止={len(report['synthesizedRests'])}"
+        f"  起拍偏移={len(report['startTickDrift'])}"
+        f"  时值降级={len(report['durationAdjustments'])}  不支持技巧={len(report['unsupported'])}"
+    )
+    rest_only = [b for b in report["restOnlyBars"] if b.get("restDetected")]
+    if rest_only:
+        bars = ", ".join(f"m{b['measure']}" for b in rest_only)
+        print(f"整小节休止: {bars}（休止符是从原谱识别出来的）")
+    guessed = [b for b in report["restOnlyBars"] if not b.get("restDetected")]
+    if guessed:
+        bars = ", ".join(f"m{b['measure']}" for b in guessed)
+        print(f"无音小节: {bars}（整小节没抽到音，休止是补的，不是识别所得）")
+    for w in report["warnings"]:
+        print(f"WARN {w}")
+    for u in report["unsupported"][:8]:
+        print(f"SKIP {u.get('detail', '')}")
+    print(f"报告: {out_dir / f'{pdf.stem}.export.json'}")
 
     # ---- 回读校验：不信任自己写的文件，重新读一遍再对账 ----
-    print("\n--- 回读校验（.gp -> alphaTab -> 对照 IR）---")
-    rc = run_node(ROOT / "src" / "exporter" / "gpverify.mjs", str(ir_path), str(gp_path))
+    print("\n--- 回读校验（.gp -> 解析 GPIF -> 对照 IR）---")
+    from exporter.gpverify import verify
+
+    rc = verify(str(ir_path), str(gp_path))
     if rc != 0:
         print("回读校验存在差异，见上方明细", file=sys.stderr)
         return 5

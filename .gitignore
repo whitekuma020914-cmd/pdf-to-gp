@@ -18,6 +18,11 @@ venv/
 # Node
 node_modules/
 
+# PyInstaller 打包产物
+build/
+dist/
+*.spec
+
 # 工作区记忆（个人工作日志，不进公共仓库）
 .workbuddy/
 

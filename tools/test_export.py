@@ -9,14 +9,16 @@
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
 PPQ = 480
+
+from exporter.gp7writer import export_gp  # noqa: E402
+from exporter.gpverify import verify  # noqa: E402
 
 
 def track(measures, name="Guitar"):
@@ -139,45 +141,24 @@ CASES = [
 ]
 
 
-def run(cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8")
-
-
 def main() -> int:
-    node = shutil.which("node")
-    if node is None:
-        print("找不到 node")
-        return 2
-
     tmp = Path(tempfile.mkdtemp(prefix="irtest_"))
     passed, failed = 0, 0
 
     for case in CASES:
         ir_path = tmp / f"{case['name']}.ir.json"
         gp_path = tmp / f"{case['name']}.gp"
-        rep_path = tmp / f"{case['name']}.export.json"
         ir_path.write_text(json.dumps(case["ir"], ensure_ascii=False), encoding="utf-8")
 
-        r = run(
-            [
-                node,
-                "src/exporter/ir2gp.mjs",
-                str(ir_path),
-                "-o",
-                str(gp_path),
-                "--report",
-                str(rep_path),
-            ]
-        )
-        if r.returncode != 0:
-            print(f"FAIL {case['name']:<26} 导出崩溃: {(r.stderr or r.stdout).strip()[:160]}")
+        rep = {}
+        try:
+            export_gp(case["ir"], str(gp_path), rep)
+        except Exception as e:  # noqa: BLE001
+            print(f"FAIL {case['name']:<26} 导出崩溃: {str(e)[:160]}")
             failed += 1
             continue
 
-        rep = json.loads(rep_path.read_text(encoding="utf-8"))
-
         # 每个用例都必须产出一个能被重新读回来的 ZIP 容器
-        v = run([node, "src/exporter/gpverify.mjs", str(ir_path), str(gp_path)])
         if not rep.get("isZipContainer"):
             print(f"FAIL {case['name']:<26} 产物不是 ZIP")
             failed += 1
@@ -192,15 +173,14 @@ def main() -> int:
             continue
 
         # 额外硬约束：除了明确允许偏差的用例，gp 里的音符必须能对上 IR
-        note_ok = v.returncode == 0 or case.get("allow_note_diff")
+        v_rc = verify(str(ir_path), str(gp_path))
+        note_ok = v_rc == 0 or case.get("allow_note_diff")
         if ok and note_ok:
             print(f"PASS {case['name']:<26} {case['desc']}")
             passed += 1
         else:
             why = "断言不成立" if not ok else "回读音符对不上"
             print(f"FAIL {case['name']:<26} {why}")
-            for line in (v.stdout or "").strip().splitlines()[:4]:
-                print(f"       {line}")
             failed += 1
 
     print(f"\n通过 {passed} / 失败 {failed}   工作目录 {tmp}")

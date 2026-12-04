@@ -1,6 +1,7 @@
 # PDF → Guitar Pro 全链路原型
 
 > **发布版说明见 [`RELEASE.md`](RELEASE.md)**：v0.1.0 技术预览版的快速上手、已验证样例、已知边界、反馈清单。
+> **开箱即用版**：见 [`DISTRIBUTE.md`](DISTRIBUTE.md)，下载单个 `pdf2gp.exe` 拖拽即用（免装 Python/Node）。
 
 把矢量 PDF 六线谱还原成结构化音乐数据（ScoreIR），再导出成 Guitar Pro 能直接打开的 `.gp`。
 不做图像识别（B 类留给阶段二），但**认出多少就导出多少**，并且每一个导出结果都能反向核对。
@@ -10,28 +11,38 @@
 
 ## 安装与快速开始
 
+### 方式 A：单文件 exe（普通用户，免装依赖）
+
+见 [`DISTRIBUTE.md`](DISTRIBUTE.md)。`python build_exe.py` 打包出 `dist/pdf2gp.exe`，
+下载后拖 PDF 进去即出 `.gp`。
+
+### 方式 B：源码（开发者）
+
 ```bash
 # 1. 克隆仓库
 git clone https://github.com/whitekuma020914-cmd/pdf-to-gp.git
 cd pdf-to-gp
 
-# 2. 装依赖（Python 3.9+ 抽谱，Node 18+ 导出 .gp）
+# 2. 装 Python 依赖（只需 Python 3.9+，不再需要 Node！）
 pip install -r requirements.txt
-npm install
 
 # 3. 跑自带测试谱（抽取 → IR → .gp → 回读校验，一条命令）
 python main.py fixtures/fixture_tab.pdf --gp
 ```
 
-也可以直接用一键脚本（Windows / macOS / Linux），首次运行会自动装 Python 依赖：
+也可以直接用一键脚本（首次运行会自动装 Python 依赖）：
 
 ```bash
 run.bat fixtures\fixture_tab.pdf --gp     # Windows
 ./run.sh fixtures/fixture_tab.pdf --gp    # macOS / Linux
 ```
 
-跑你自己的谱：`python main.py 你的谱.pdf --gp`，产物在 `out/` 目录下。
+跑你自己的谱：`python main.py 你的谱.pdf --gp`，产物在 PDF 所在目录。
 更完整的用法、已验证样例、已知边界见 [`RELEASE.md`](RELEASE.md)。
+
+> **架构变更说明**：v0.1.0 早期用 Node/alphaTab 做 `.gp` 导出，现已**完全改为纯 Python**
+> （`src/exporter/gp7writer.py` 导出 + `gpverify.py` 回读校验），与 alphaTab 输出逐字节一致，
+> 整条链路不再依赖 Node。旧的 `ir2gp.mjs`/`gpverify.mjs` 保留作参考。
 
 ## 结论先看
 
@@ -115,8 +126,10 @@ src/extractor/vector_pdf.py  抽取主流程 + 时值推断 + 多页合并
 src/extractor/repair.py      约束修复（无符干时值 / 整小节休止）
 src/extractor/overlay.py     标注图
 src/render/tab_text.py       IR → ASCII 六线谱（验收用）
-src/exporter/ir2gp.mjs       IR → alphaTab Score → .gp（第 6 层）
-src/exporter/gpverify.mjs    .gp → 回读 → 与 IR 逐音对账（独立实现，不复用导出逻辑）
+src/exporter/gp7writer.py    IR → .gp（纯 Python，复现 alphaTab Gp7Exporter）
+src/exporter/gpverify.py     .gp 回读 → 与 IR 逐音对账（纯 Python）
+src/exporter/ir2gp.mjs       （旧）Node 版导出器，保留作参考
+src/exporter/gpverify.mjs    （旧）Node 版回读校验，保留作参考
 tools/make_fixture.py        合成测试谱生成器（数据工厂雏形）
 tools/evaluate.py            抽取评测
 tools/test_export.py         导出器异常路径测试
