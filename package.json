@@ -1,0 +1,17 @@
+{
+  "name": "pdf-to-gp-prototype",
+  "version": "1.0.0",
+  "description": "矢量 PDF 六线谱 -> ScoreIR -> Guitar Pro .gp",
+  "main": "index.js",
+  "scripts": {
+    "gp": "node src/exporter/ir2gp.mjs",
+    "verify": "node src/exporter/gpverify.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@coderline/alphatab": "^1.9.0"
+  },
+  "private": true
+}

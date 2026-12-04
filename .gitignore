@@ -1,0 +1,26 @@
+# 运行产物
+out/
+*.gp
+*.ir.json
+*.export.json
+*.verify.json
+*.alphatex
+*.overlay*.png
+*.preview.html
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# 工作区记忆（个人工作日志，不进公共仓库）
+.workbuddy/
+
+# 系统
+.DS_Store
+Thumbs.db
