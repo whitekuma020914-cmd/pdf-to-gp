@@ -234,10 +234,24 @@ def merge_digits(chars: list[Char]) -> list[FretToken]:
 
 
 def assign_strings(tokens: list[FretToken], staff: TabStaff) -> list[tuple[int, FretToken, float]]:
-    """按 y 坐标把记号挂到最近的弦线上，返回 (弦号, token, 偏离量)。"""
+    """按 y 坐标把记号挂到最近的弦线上，返回 (弦号, token, 偏离量)。
+
+    品位数字是**贴弦线**的：数字中心落在弦线上（实测距首弦 +0.44~+0.60pt），
+    绝不会飘到首弦线**上方**。而小节号（TimesNewRoman 正体，画在首弦上方约
+    0.6 个弦距）恰好落在首弦上方 3.7pt —— 当弦距较小时（飞鱼转身 spacing 6.38、
+    tol=3.96），这个「上方偏移」会落进 `tol` 里，小节号被误绑成「弦 1 品位」，
+    整小节凭空多一个音（实测飞鱼转身 200 小节几乎全溢出 2400/1920）。
+
+    所以加一条硬边界：token 中心不得高于首弦线超过 0.3 个弦距。物理上品位
+    数字贴弦线，首弦品位数字中心最差也只略低于首弦线；首弦上方的数字一律是
+    元数据（小节号/连音标记），不可能是品位。
+    """
     tol = staff.spacing * 0.62
+    min_y = staff.y_top - staff.spacing * 0.3
     out = []
     for t in tokens:
+        if t.cy < min_y:
+            continue
         best_s, best_d = 0, 1e9
         for idx, y in enumerate(staff.ys):
             d = abs(t.cy - y)
