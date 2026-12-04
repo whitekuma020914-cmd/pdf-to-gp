@@ -176,7 +176,8 @@ def main() -> int:
     ap.add_argument("--out", default="out", help="输出目录")
     ap.add_argument("--no-overlay", action="store_true", help="不生成标注图")
     ap.add_argument("--emit-schema", action="store_true", help="输出 ScoreIR JSON Schema")
-    ap.add_argument("--gp", action="store_true", help="导出 Guitar Pro .gp 并回读校验")
+    ap.add_argument("--gp", action="store_true", help="导出 Guitar Pro .gp 并回读校验（默认已开启）")
+    ap.add_argument("--no-gp", action="store_true", help="只出 IR + 标注图，不导出 .gp")
     ap.add_argument("--quiet", action="store_true", help="只输出摘要")
     args = ap.parse_args()
 
@@ -209,7 +210,7 @@ def main() -> int:
         p.write_text(json.dumps(SCHEMA, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"schema -> {p}")
 
-    total_steps = 4 if args.gp else 3
+    total_steps = 3 if args.no_gp else 4
 
     _progress(1, total_steps, "抽取 ScoreIR")
     score = extract(pdf)
@@ -240,7 +241,7 @@ def main() -> int:
     else:
         _progress(3, total_steps, "跳过标注图")
 
-    if not args.gp:
+    if args.no_gp:
         _progress(total_steps, total_steps, "完成")
         print(f"\n完成。产物在：{out_dir}")
         if ok:
