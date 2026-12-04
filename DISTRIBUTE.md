@@ -24,10 +24,10 @@
 打开 `cmd`（Win+R 输入 cmd），进入 exe 所在目录：
 
 ```bat
-pdf2gp.exe 你的谱.pdf --gp
+pdf2gp.exe 你的谱.pdf
 ```
 
-`--gp` 表示导出 `.gp` 并回读校验。不加 `--gp` 就只出 IR + 标注图。
+默认就会导出 `.gp` 并回读校验。只想要 IR + 标注图（不导出 .gp）时加 `--no-gp`。
 运行时会显示**单行进度条**，跑完只打印结果摘要（不刷屏）。
 
 ### 方式 3：写个 .bat 放旁边（一劳永逸）
@@ -36,7 +36,7 @@ pdf2gp.exe 你的谱.pdf --gp
 
 ```bat
 @echo off
-pdf2gp.exe "%~1" --gp
+pdf2gp.exe "%~1"
 pause
 ```
 
@@ -95,7 +95,7 @@ A：内置了 PDF 解析引擎和乐谱识别模型，所以免安装、免依�
 A：可以，命令行里用通配符循环：
 
 ```bat
-for %f in (*.pdf) do pdf2gp.exe "%f" --gp
+for %f in (*.pdf) do pdf2gp.exe "%f"
 ```
 
 ---
