@@ -48,7 +48,23 @@ SCHEMA = {
                 "string": {"type": "integer", "minimum": 1, "maximum": 8},
                 "fret": {"type": ["integer", "null"], "minimum": 0, "maximum": 36},
                 "duration": {
-                    "enum": ["whole", "half", "quarter", "eighth", "16th", "32nd"]
+                    "anyOf": [
+                        {
+                            "enum": [
+                                "whole", "half", "quarter", "eighth", "16th", "32nd",
+                                "dotted_whole", "dotted_half", "dotted_quarter",
+                                "dotted_eighth", "dotted_16th", "dotted_32nd",
+                                "double_dotted_whole", "double_dotted_half",
+                                "double_dotted_quarter", "double_dotted_eighth",
+                                "double_dotted_16th", "double_dotted_32nd",
+                            ]
+                        },
+                        {
+                            "type": "string",
+                            "pattern": r"^[0-9]+t$",
+                            "description": "组合时值（如 tie 合并出的 600t），只在无法写成单一音符时使用",
+                        },
+                    ]
                 },
                 "ticks": {"type": "integer", "minimum": 1},
                 "midi": {"type": ["integer", "null"]},

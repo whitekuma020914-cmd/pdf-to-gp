@@ -150,6 +150,14 @@ def merge_digits(chars: list[Char]) -> list[FretToken]:
     后者能防止把上下相邻两弦的数字误并。
     """
     digits = sorted([c for c in chars if DIGITS.match(c.c)], key=lambda c: (c.y0, c.x0))
+    # 滑音的起点品位会额外画一个**小号数字**（例：《飞鱼转身》Bass m116 的
+    # `4↗5`，起点 4 是 size 5、终点 5 是 size 7）。它不是独立的音，只说明
+    # 从哪一品滑过来；当成音会让小节凭空多出 240 tick。用本谱表字号的中位数
+    # 做基准滤掉偏小的标注（整条谱表都是小字号时中位数也小，不会误杀）。
+    if len(digits) >= 4:
+        sizes = sorted(c.size for c in digits)
+        ref_size = sizes[len(sizes) // 2]
+        digits = [c for c in digits if c.size >= ref_size * 0.8]
     # 非数字字符（h / p / ~ 等技巧标记）如果夹在两个数字中间，
     # 说明它们属于两个不同的音，绝不能被合并成一个"品位"。
     # 音乐字体的字符不算：它们画的是符号（例如 GP5 里 'P' 是四分休止符），

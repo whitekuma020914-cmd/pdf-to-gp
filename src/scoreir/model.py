@@ -24,12 +24,34 @@ DUR_TICKS: dict[str, int] = {
 }
 TICKS_DUR = {v: k for k, v in DUR_TICKS.items()}
 
+# 附点 / 双附点：GPIF 用独立的 AugmentationDot 表达，IR 也要有对应的名字，
+# 否则附点八分（360）会被写成 '360t'，Schema 的 duration 枚举直接拒绝整份谱
+# （实测《飞鱼转身》271 个音受影响，main.py 校验返回 ok=False）。
+# tick 仍存实际值，导出层按 tick 还原 (NoteValue, dots)，两者不冲突。
+DOTTED_DUR_TICKS: dict[int, str] = {}
+for _name, _base in (
+    ("whole", PPQ * 4),
+    ("half", PPQ * 2),
+    ("quarter", PPQ),
+    ("eighth", PPQ // 2),
+    ("16th", PPQ // 4),
+    ("32nd", PPQ // 8),
+):
+    DOTTED_DUR_TICKS[_base * 3 // 2] = f"dotted_{_name}"
+    DOTTED_DUR_TICKS[_base * 7 // 4] = f"double_dotted_{_name}"
+
 # 标准调弦，string 1 = 最细的高音弦（谱面最上面那条线）
 STANDARD_TUNING = [64, 59, 55, 50, 45, 40]
 
 
 def tick_to_dur(ticks: int) -> str:
-    return TICKS_DUR.get(ticks, f"{ticks}t")
+    if ticks in TICKS_DUR:
+        return TICKS_DUR[ticks]
+    if ticks in DOTTED_DUR_TICKS:
+        return DOTTED_DUR_TICKS[ticks]
+    # 组合时值（如 tie 合并出的 600 = 四分 + 十六分）不是单一音符，
+    # 只能如实写成 tick 数；Schema 用 pattern 放行这种标记。
+    return f"{ticks}t"
 
 
 # --------------------------------------------------------------------------- #

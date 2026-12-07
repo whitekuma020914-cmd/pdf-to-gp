@@ -561,21 +561,52 @@ def rhythm_beams_below(tab: TabStaff, blobs: list[Blob]) -> list[Blob]:
     return _beam_blobs(lo, hi, blobs)
 
 
-def rhythm_beams(tab: TabStaff, blobs: list[Blob]) -> list[Blob]:
+def _stem_direction(tab: TabStaff, stems: list[Seg] | None) -> int:
+    """从本谱表自己的符干判断朝向：1 = 朝下（梁在末弦下方），-1 = 朝上，0 = 不明。
+
+    谱表间距只有 50pt 出头，上/下窄带（22pt）会同时捞到相邻谱表的梁：
+    本谱表符干朝下时，上方带里是**上一条谱表**的梁（实测《飞鱼转身》Guitar2
+    上方 22 条 vs 自己 16 条）。此时「哪边多就用哪边」必然选错。符干是被
+    `analyse` 按「一端贴弦」归属到本谱表的，是比数量更硬的证据。
+    """
+    if not stems:
+        return 0
+    margin = max(2.0, tab.spacing * 0.5)
+    down = sum(1 for s in stems if max(s.y0, s.y1) > tab.y_bottom + margin)
+    up = sum(1 for s in stems if min(s.y0, s.y1) < tab.y_top - margin)
+    if down > up:
+        return 1
+    if up > down:
+        return -1
+    return 0
+
+
+def rhythm_beams(
+    tab: TabStaff, blobs: list[Blob], stems: list[Seg] | None = None
+) -> list[Blob]:
     """符梁在上还是下，取决于这一行谱表的符干朝向。
 
     同一份总谱里两种朝向可以并存（实测《帽子戏法》吉他/贝斯轨符干朝下、梁在
     谱表底部，而 Lovesong 的贝斯轨梁在上方）。
 
-    「哪边多就用哪边」在双行谱（五线谱+TAB）上会选错：《飞鱼转身》Guitar 轨
-    的宽 72pt 上方带混进了上方五线谱的梁（节奏与 TAB 不同），24 > 23 盖过了
-    TAB 自己的下方梁，导致 123 小节时值溢出。改为只在「紧贴 TAB」的上/下窄带
-    里比数量；两边都没有（符干朝上、梁画在五线谱上方，如《狗尿馆》m31 的
-    67pt 远梁）才回退到 72pt 宽带。
+    判据优先级：
+      1. 本谱表符干的朝向（硬证据，不受相邻谱表串扰影响）；
+      2. 朝向不明时，才在「紧贴 TAB」的上/下窄带里比数量；
+      3. 两边都没有（符干朝上、梁画在五线谱上方，如《狗尿馆》m31 的
+         67pt 远梁）才回退到 72pt 宽带。
     """
     up = _beam_blobs(tab.y_top - BEAM_BAND_NEAR_ABOVE[1],
                      tab.y_top - BEAM_BAND_NEAR_ABOVE[0], blobs)
     down = rhythm_beams_below(tab, blobs)
+    direction = _stem_direction(tab, stems)
+    if direction > 0 and down:
+        return down
+    if direction < 0:
+        if up:
+            return up
+        wide = rhythm_beams_above(tab, blobs)  # 符干朝上的远距离五线谱梁
+        if wide:
+            return wide
     if not up and not down:
         up = rhythm_beams_above(tab, blobs)  # 兜底：符干朝上的远距离五线谱梁
     return down if len(down) > len(up) else up

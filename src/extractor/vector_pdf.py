@@ -69,12 +69,12 @@ TUNING_LABEL = {
 }
 
 
-def rhythm_beams(tab, blobs) -> list[tuple[float, float]]:
+def rhythm_beams(tab, blobs, stems=None) -> list[tuple[float, float]]:
     """这一行谱表的符梁范围（纯数字 TAB 的时值只能从这里借）。
 
     梁在上方还是下方由符干朝向决定，见 `layout.rhythm_beams`。
     """
-    return _pick_beams(tab, blobs)
+    return _pick_beams(tab, blobs, stems)
 
 
 def tuning_for(string_count: int) -> list[int]:
@@ -247,7 +247,7 @@ def _staff_measures(
     """
     staff = geo.staff
     chars = chars_in_staff(all_chars, staff)
-    beams = rhythm_beams(staff, all_blobs)
+    beams = rhythm_beams(staff, all_blobs, geo.stems)
     # 细描边符梁（stroke width ≈ 1.0，如《01 狗尿馆》十六分三连音的双层梁）不是
     # 填充块，`rhythm_beams` 收不到。它们已经由 `analyse` 收进 `geo.beams`
     # （谱表上方的横向短线，见 layout.analyse 的符梁收集），这里把它们转成
@@ -372,11 +372,17 @@ def _staff_measures(
     # 单音都被 +120 溢出）。主梁 w≥10 才可能跨到「无数字的延续位置」。
     beam_ends = sorted({v for b in beams if b.width >= 10 for v in (b.x0, b.x1)})
     col_xs = [c["x"] for c in columns]
+    # 梁端还必须有**本谱表自己的符干**：相邻谱表的梁在 x 上经常和本谱表的空档
+    # 重合（实测《飞鱼转身》Guitar2 m110 的圈和弦没有梁，借用了上方 G1 的 16
+    # 条梁，凭空多出 3 次 tie，把四分翻倍成全音符 1920）。符干已由 analyse 按
+    # 「一端贴弦」归属，跨谱表的符干够不到本谱表的弦线，这里能干净挡掉。
+    stem_xs = [(s.x0 + s.x1) / 2 for s in geo.stems]
     tie_xs = [
         e
         for e in beam_ends
         if staff.x0 - 2 <= e <= staff.x1 + 2
         and not any(abs(e - x) <= staff.spacing * 0.9 for x in col_xs)
+        and any(abs(e - sx) <= 2.5 for sx in stem_xs)
     ]
     events += [{"kind": "tie", "x": x} for x in tie_xs]
 
