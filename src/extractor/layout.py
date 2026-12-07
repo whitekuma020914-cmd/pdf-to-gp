@@ -515,6 +515,10 @@ BEAM_BAND = (3.0, 72.0)  # 符干朝上时，梁在首弦上方的距离范围�
 # y_bottom+16 左右，上限收到 22 就能干净分开，且不影响符干更长的谱表（斜梁跨弦
 # 也到不了 22pt 之外）。
 BEAM_BAND_BELOW = (3.0, 22.0)
+# 紧贴 TAB 首弦的上方窄带：用来判断「这个梁是不是 TAB 自己的」。
+# 密集总谱里 72pt 的 BEAM_BAND 会跨到上方系统的梁，双行谱（五线谱+TAB）里
+# 两套梁的节奏还不一样（实测《飞鱼转身》Guitar 轨上方 24 个梁 vs TAB 自己 23 个）。
+BEAM_BAND_NEAR_ABOVE = (3.0, 22.0)
 BEAM_MAX_W = 120.0  # 一条梁可以连 6 个十六分（实测 48.4pt），不能再按 45 卡
 
 
@@ -561,10 +565,19 @@ def rhythm_beams(tab: TabStaff, blobs: list[Blob]) -> list[Blob]:
     """符梁在上还是下，取决于这一行谱表的符干朝向。
 
     同一份总谱里两种朝向可以并存（实测《帽子戏法》吉他/贝斯轨符干朝下、梁在
-    谱表底部，而 Lovesong 的贝斯轨梁在上方）。哪边多就用哪边，相等时信上方。
+    谱表底部，而 Lovesong 的贝斯轨梁在上方）。
+
+    「哪边多就用哪边」在双行谱（五线谱+TAB）上会选错：《飞鱼转身》Guitar 轨
+    的宽 72pt 上方带混进了上方五线谱的梁（节奏与 TAB 不同），24 > 23 盖过了
+    TAB 自己的下方梁，导致 123 小节时值溢出。改为只在「紧贴 TAB」的上/下窄带
+    里比数量；两边都没有（符干朝上、梁画在五线谱上方，如《狗尿馆》m31 的
+    67pt 远梁）才回退到 72pt 宽带。
     """
-    up = rhythm_beams_above(tab, blobs)
+    up = _beam_blobs(tab.y_top - BEAM_BAND_NEAR_ABOVE[1],
+                     tab.y_top - BEAM_BAND_NEAR_ABOVE[0], blobs)
     down = rhythm_beams_below(tab, blobs)
+    if not up and not down:
+        up = rhythm_beams_above(tab, blobs)  # 兜底：符干朝上的远距离五线谱梁
     return down if len(down) > len(up) else up
 
 

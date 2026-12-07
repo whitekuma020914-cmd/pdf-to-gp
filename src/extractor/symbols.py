@@ -578,6 +578,50 @@ FLAG_BLOB_W = (4.0, 10.0)   # 符尾块宽（pt），排除谱号区 w≈17.7 �
 FLAG_DOUBLE_W = 7.0
 
 
+# SMuFL 符尾字形：GP（GPBravura）把单音八分/十六分的旗画成字符而非空心 blob。
+# 实测《飞鱼转身》的八分单音是 U+E241（flag8thDown，size 17，画在符干末端），
+# 现有 detect_flags 只认填充 blob，整类音全退化成四分（小节溢出 240）。
+# Up/Down 成对列出：符干朝下用 Down、朝上用 Up，levels=1 八分 / 2 十六分。
+FLAG_CHARS = {
+    0xE240: 1,  # flag8thUp
+    0xE241: 1,  # flag8thDown
+    0xE242: 2,  # flag16thUp
+    0xE243: 2,  # flag16thDown
+}
+# 字符符尾的纵向带：上方与 layout.BEAM_BAND(72) 对齐；下方给到末弦下 30pt
+# （实测《飞鱼转身》八分旗在 y_bottom+16.8，宽 30 足够且不会碰到下一行谱表）。
+FLAG_BAND_ABOVE = (3.0, 72.0)
+FLAG_BAND_BELOW = 30.0
+
+
+def detect_flag_chars(chars: list[Char], staff: TabStaff) -> list[tuple[float, int]]:
+    """识别画成 SMuFL 字形的符尾，返回 (cx, levels)。
+
+    纵向收两条带：符干朝上时的「TAB 上方带」和符干朝下时的「末弦下方带」。
+    跨轨歧义（同一个 y 落在相邻谱表带内）交给调用方按「x 最近的音列」唯一
+    分配解决，与附点同一套逻辑 —— 这里只管把候选符尾按码位/尺寸筛出来。
+    """
+    out: list[tuple[float, int]] = []
+    for ch in chars:
+        if not is_music_font(ch.font):
+            continue
+        cp = ord(ch.c)
+        levels = FLAG_CHARS.get(cp)
+        if levels is None:
+            continue
+        # GP 符尾字形是 17pt 左右；普通文字/技巧标记不会用这个码位，尺寸仅作
+        # 宽松下限排除异常小字（避免把缩略谱的装饰符尾当正文）。
+        if ch.size < 10.0:
+            continue
+        above = staff.y_top - FLAG_BAND_ABOVE[1] <= ch.cy <= staff.y_top - FLAG_BAND_ABOVE[0]
+        below = staff.y_bottom + 3.0 <= ch.cy <= staff.y_bottom + FLAG_BAND_BELOW
+        if not (above or below):
+            continue
+        out.append((ch.cx, levels))
+    out.sort(key=lambda t: t[0])
+    return out
+
+
 def detect_flags(blobs: list[Blob], staff: TabStaff) -> list[tuple[float, int]]:
     """识别画成填充块的符尾（flag），返回 (x, levels)。
 

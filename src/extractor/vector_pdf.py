@@ -41,6 +41,7 @@ from .symbols import (
     cluster_columns,
     detect_dots,
     detect_dot_blobs,
+    detect_flag_chars,
     detect_flags,
     detect_noteheads,
     detect_rect_rests,
@@ -294,11 +295,6 @@ def _staff_measures(
             dot_xs.append(dx)
     dot_xs.sort()
 
-    # 符尾（flag）：单音八分/十六分的弯曲旗，不是符梁。符尾音符没有符梁，
-    # `beam_levels` 数不出层数，会退化成四分 —— 用符尾 x 补判时值。返回 (x, levels)：
-    # levels=1 单符尾（八分 240）、levels=2 双符尾（十六分 120）。
-    flag_xs = detect_flags(all_blobs, staff)
-
     # 1) 数字 -> 品位记号 -> (弦, 记号)
     tokens = merge_digits(chars)
     bound = assign_strings(tokens, staff)
@@ -307,6 +303,30 @@ def _staff_measures(
     # 2) 按 x 聚成拍列，并把技巧标记挂上去
     columns = cluster_columns(bound)
     techs = attach_techniques(chars, columns, staff)
+
+    # 符尾（flag）：单音八分/十六分的弯曲旗，不是符梁。符尾音符没有符梁，
+    # `beam_levels` 数不出层数，会退化成四分 —— 用符尾 x 补判时值。返回 (x, levels)：
+    # levels=1 单符尾（八分 240）、levels=2 双符尾（十六分 120）。
+    # 两条路径：填充 blob + SMuFL 字符（GP 把旗画成 U+E240~E243 字形）。
+    # 字符符尾的 y 带会落在相邻多个谱表内（如 y=642 同时命中 3 个谱表），
+    # 所以按「x 最近音列」唯一分配，只把确实贴着本谱表音列的符尾收进来。
+    flag_xs = detect_flags(all_blobs, staff)
+    col_xs_all = [c["x"] for c in columns]
+    flag_xs_by_col: dict[float, int] = {}
+    for fx, lv in flag_xs:
+        if not col_xs_all:
+            break
+        nearest = min(col_xs_all, key=lambda cx: abs(cx - fx))
+        if abs(fx - nearest) <= staff.spacing * 1.2:
+            flag_xs_by_col.setdefault(nearest, lv)
+    for fx, lv in detect_flag_chars(all_chars, staff):
+        if not col_xs_all:
+            break
+        nearest = min(col_xs_all, key=lambda cx: abs(cx - fx))
+        # 符尾画在符干末端，x 通常贴在音列右侧 0~1.5 弦距内
+        if 0 <= fx - nearest <= staff.spacing * 1.5:
+            flag_xs_by_col.setdefault(nearest, lv)  # blob 路径优先（更早写入）
+    flag_xs = [(x, lv) for x, lv in flag_xs_by_col.items()]
 
     # 2b) 休止符：谱面上真画出来的那些。它们和音符抢同一条时间轴，
     #     所以必须并进同一个序列按 x 排序，不能事后"补在缺口里"。
