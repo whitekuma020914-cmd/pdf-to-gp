@@ -1,5 +1,10 @@
 # PDF → Guitar Pro 全链路原型
 
+**v0.10 目前已知的问题:**
+1. 暂时不能识别休止符
+2. 只能识别4/4拍
+3. 无法读取到pdf的pbm，输出的.gp文件bpm默认为120
+
 > **发布版说明见 [`RELEASE.md`](RELEASE.md)**：v0.1.0 技术预览版的快速上手、已验证样例、已知边界、反馈清单。
 > **开箱即用版**：见 [`DISTRIBUTE.md`](DISTRIBUTE.md)，下载单个 `pdf2gp.exe` 拖拽即用（免装 Python/Node）。
 
