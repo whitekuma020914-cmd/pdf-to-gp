@@ -545,7 +545,7 @@ def _staff_measures(
             # 都按四分算 —— 5/4 的吉他轨一小节塞进 9–10 个"四分"，膨胀到 4320/4800
             # tick（实测 78 个小节超标）。而符梁块本身是按 x 覆盖算的，同一个
             # `beam_levels` 直接能用。
-            elif _why in ("stemless", "stem") and beams:
+            elif _why in ("stemless", "stem"):
                 # 梁盖住几层就多短：1 条 = 八分，2 条 = 十六分，3 条 = 三十二分。
                 # 判据用「列的完整 x 范围」而非中心/单边：符梁对齐的是**符干**，
                 # 而数字 bbox 中心和符干位置的偏差方向不稳定（两位数品位偏右、
@@ -553,7 +553,7 @@ def _staff_measures(
                 # （三连音组的首音/末音）才不会被误判「无梁」（实测《01 狗尿馆》m31）。
                 col_x0 = min(tok.x0 for _, tok, _ in col["notes"])
                 col_x1 = max(tok.x1 for _, tok, _ in col["notes"])
-                levels = beam_levels(beams, col_x0, x1=col_x1)
+                levels = beam_levels(beams, col_x0, x1=col_x1) if beams else 0
                 if levels >= 3:
                     ticks, dur_conf, _why = PPQ // 8, 0.6, "notation_beam3"
                 elif levels == 2:
@@ -562,19 +562,23 @@ def _staff_measures(
                     ticks, dur_conf, _why = PPQ // 2, 0.7, "notation_beam"
                 if levels:
                     counts["beam_notes"] += 1
-                # 符尾（flag）兜底：没有符梁，但这一列右侧贴着弯曲符尾旗 ——
-                # 是「单音八分」或「单音十六分」而不是四分。符尾音符单独出现
-                # （不跟前后连梁），`beam_levels` 数不出层数，这里按符尾 x 判时值：
-                # 单符尾 levels=1 → 八分（240），双符尾 levels=2 → 十六分（120）。
+                # 符尾（flag）兜底：没有梁（本行无梁，或有梁但这一列不在梁下），
+                # 但这一列贴着弯曲符尾旗 —— 是「单音八分/十六分」而不是四分。
+                # 单音符尾不跟前后连梁，`beam_levels` 数不出层数，按符尾 x 判。
+                #
+                # 两种情形都要接住：整行无梁（m77 行 beams=0），和有梁但被借来
+                # 的邻谱表梁没盖住本音列（m81 行 beams=2 但第三音 levels=0）。
+                # 旧版把兜底嵌在 `and beams` 分支内，前者读不出；只提到并列
+                # elif 又会漏掉后者。统一放在同一分支、levels=0 时查 flag。
                 elif flag_xs and any(
                     abs(fx - col["x"]) <= staff.spacing * 1.2 for fx, _ in flag_xs
                 ):
-                    levels = next(
+                    flv = next(
                         lv
                         for fx, lv in flag_xs
                         if abs(fx - col["x"]) <= staff.spacing * 1.2
                     )
-                    if levels >= 2:
+                    if flv >= 2:
                         ticks, dur_conf, _why = PPQ // 4, 0.6, "notation_flag2"
                     else:
                         ticks, dur_conf, _why = PPQ // 2, 0.65, "notation_flag"
