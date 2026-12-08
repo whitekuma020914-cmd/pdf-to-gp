@@ -246,9 +246,14 @@ class Measure:
             "timeSigSource": self.time_sig_source,
             "expectedTicks": self.expected_ticks,
             "filledTicks": self.filled_ticks,
-            "bbox": [round(v, 1) for v in self.bbox] if self.bbox else None,
             "beats": [b.to_dict(tuning) for b in self.beats],
         }
+        # bbox 缺失时**不输出键**，与 Note/Beat/Rest/Issue 的序列化保持一致。
+        # 占位小节（原稿没有对应谱表）本就没有坐标，写 null 会让 Schema 的
+        # `bbox: 四元数组` 校验失败，进而让整条导出链以退出码 3 结束。
+        # 导出器与 overlay 都不读这个键，省略它不丢失任何定位信息。
+        if self.bbox:
+            out["bbox"] = [round(v, 1) for v in self.bbox]
         if self.placeholder:
             out["placeholder"] = True
         return out
